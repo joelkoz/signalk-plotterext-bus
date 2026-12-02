@@ -30,9 +30,11 @@ import {
   OverlayStateEvent,
   PanelState,
   PanelStateEvent,
+  ResourceDisplayParams,
   ResourceGroup,
   ResourceGroupAppliedEvent,
   ResourceGroupType,
+  ResourceMatchCondition,
   RPC_ERRORS,
   RpcError,
   RouteDirtyEvent,
@@ -1570,6 +1572,152 @@ describe('resources.show / resources.hide helpers', () => {
     const res = await client.call('resources.show', { type: 'waypoints', ids: ['w9'] })
     expect(res).toEqual({})
     expect(shown.waypoints.has('w9')).toBe(true)
+  })
+})
+
+describe('resources.show / resources.hide with match (resources.displayMatch)', () => {
+  // A host mirroring `resources.displayMatch`: `match` is evaluated against
+  // every STORED waypoint (not only displayed ones), `exclusive` replaces the
+  // type's display, and notes are a layer-only type. Only `eq` is evaluated —
+  // the condition grammar itself is the host's, not the bus's.
+  const STORE: Record<string, { type: string; feature: { properties: { diesel?: boolean } } }> = {
+    m1: { type: 'custom:marina', feature: { properties: { diesel: true } } },
+    m2: { type: 'custom:marina', feature: { properties: { diesel: false } } },
+    m3: { type: 'custom:marina', feature: { properties: { diesel: true } } },
+    a1: { type: 'custom:anchorage', feature: { properties: {} } }
+  }
+  const DIESEL_MARINAS: ResourceMatchCondition[] = [
+    { path: 'type', op: 'eq', value: 'custom:marina' },
+    { path: 'feature.properties.diesel', op: 'eq', value: true }
+  ]
+
+  interface MatchRig extends Rig {
+    shown: Set<string>
+    calls: unknown[]
+  }
+
+  async function matchRig(): Promise<MatchRig> {
+    const shown = new Set(['a1'])
+    const calls: unknown[] = []
+    const get = (obj: unknown, path: string) =>
+      path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], obj)
+    const handle = (params: unknown, visible: boolean) => {
+      calls.push(params)
+      const { type, ids, match, exclusive } = (params ?? {}) as ResourceDisplayParams
+      const bad = (msg: string) => new RpcError(msg, { reason: 'resources.badRequest' })
+      if (ids === undefined && match === undefined) throw bad('ids or match required')
+      if (match !== undefined && (!Array.isArray(match) || match.length === 0)) {
+        throw bad('match must be a non-empty array')
+      }
+      if (exclusive !== undefined && !visible) throw bad('exclusive is show-only')
+      if (type === 'notes') {
+        if (visible && !exclusive) return match ? { matched: 0 } : {}
+        throw new RpcError('notes are a whole layer', {
+          reason: 'resources.typeNotSupported',
+          data: { type }
+        })
+      }
+      const selected = Object.keys(STORE).filter(
+        (id) =>
+          (ids === undefined || ids.includes(id)) &&
+          (match ?? []).every((c) => get(STORE[id], c.path) === c.value)
+      )
+      if (exclusive) shown.clear()
+      for (const id of selected) {
+        if (visible) shown.add(id)
+        else shown.delete(id)
+      }
+      return match ? { matched: selected.length } : {}
+    }
+    const r = (await rig({
+      hostInfo: {
+        ...HOST_INFO,
+        capabilities: [...HOST_INFO.capabilities, 'resources.display', 'resources.displayMatch']
+      },
+      methods: {
+        'resources.show': (params) => handle(params, true),
+        'resources.hide': (params) => handle(params, false)
+      }
+    })) as MatchRig
+    r.shown = shown
+    r.calls = calls
+    return r
+  }
+
+  it('advertises the resources.displayMatch capability', async () => {
+    const { client } = await matchRig()
+    expect(client.hasCapability('resources.displayMatch')).toBe(true)
+  })
+
+  it('show with match adds every matching stored resource and reports matched', async () => {
+    const { client, shown, calls } = await matchRig()
+    const res = await client.resources.show('waypoints', { match: DIESEL_MARINAS })
+    expect(res).toEqual({ matched: 2 })
+    expect([...shown].sort()).toEqual(['a1', 'm1', 'm3'])
+    expect(calls[0]).toEqual({ type: 'waypoints', match: DIESEL_MARINAS })
+  })
+
+  it('exclusive show makes the display exactly the matches, in one call', async () => {
+    const { client, shown, calls } = await matchRig()
+    const res = await client.resources.show('waypoints', { match: DIESEL_MARINAS, exclusive: true })
+    expect(res).toEqual({ matched: 2 })
+    expect([...shown].sort()).toEqual(['m1', 'm3'])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toEqual({ type: 'waypoints', match: DIESEL_MARINAS, exclusive: true })
+  })
+
+  it('hide with match removes only the matches', async () => {
+    const { client, shown } = await matchRig()
+    await client.resources.show('waypoints', ['m1', 'm2'])
+    const res = await client.resources.hide('waypoints', {
+      match: [{ path: 'type', op: 'eq', value: 'custom:marina' }]
+    })
+    expect(res).toEqual({ matched: 3 })
+    expect([...shown]).toEqual(['a1'])
+  })
+
+  it('ids and match combine: listed AND matching', async () => {
+    const { client, shown } = await matchRig()
+    const res = await client.resources.show('waypoints', {
+      ids: ['m1', 'm2'],
+      match: DIESEL_MARINAS
+    })
+    expect(res).toEqual({ matched: 1 })
+    expect([...shown].sort()).toEqual(['a1', 'm1'])
+  })
+
+  it('an ids-only call through the same helper still resolves to undefined', async () => {
+    const { client } = await matchRig()
+    await expect(client.resources.show('waypoints', ['m2'])).resolves.toBeUndefined()
+  })
+
+  it('rejects an empty match with resources.badRequest, never as "all"', async () => {
+    const { client, shown } = await matchRig()
+    const err = await client.resources
+      .show('waypoints', { match: [], exclusive: true })
+      .catch((e: RpcError) => e)
+    expect((err as RpcError).reason).toBe('resources.badRequest')
+    expect([...shown]).toEqual(['a1'])
+  })
+
+  it('rejects exclusive on a layer-only type with resources.typeNotSupported', async () => {
+    const { client } = await matchRig()
+    const err = await client.resources
+      .show('notes', { match: DIESEL_MARINAS, exclusive: true })
+      .catch((e: RpcError) => e)
+    expect((err as RpcError).reason).toBe('resources.typeNotSupported')
+    expect((err as RpcError).data).toMatchObject({ type: 'notes' })
+  })
+
+  it('carries match through the generic call() too (JS path)', async () => {
+    const { client, shown } = await matchRig()
+    const res = await client.call('resources.show', {
+      type: 'waypoints',
+      match: DIESEL_MARINAS,
+      exclusive: true
+    })
+    expect(res).toEqual({ matched: 2 })
+    expect([...shown].sort()).toEqual(['m1', 'm3'])
   })
 })
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.28.0
+
+Showing and hiding stored resources by property. Additive; `BUS_ID` stays `plotterExt/1`.
+
+- **Display match** (capability `resources.displayMatch`, requires
+  `resources.display`). `resources.show` / `resources.hide` also take a property
+  `match` in the `resources.setFilter` grammar, with or without `ids`, and
+  `resources.show` takes `exclusive: true` to make the type's display exactly the
+  selection in one call. A call with `match` resolves to `{ matched }`. The
+  `client.resources.show` / `hide` helpers accept a `ResourceSelection` in place
+  of the id list; an id list still resolves to `void`.
+- **New types:** `ResourceMatchCondition` (the shared condition grammar;
+  `TargetMatchCondition` is now an alias of it), `ResourceSelection`,
+  `ResourceDisplayResult`. `ResourceDisplayParams` gains optional `match` and
+  `exclusive`, and its `ids` becomes optional. `ResourceDisplayErrorReason` gains
+  `resources.fetchFailed`.
+- Spec: Plotter Extensions API, "Selecting by property".
+
 ## 0.27.0
 
 How the host draws its panels. Additive; `BUS_ID` stays `plotterExt/1`.

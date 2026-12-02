@@ -269,10 +269,18 @@ with a JSON-RPC error whose `error.data.reason` is a
 `ResourceDisplayErrorReason` string. Both resolve to `{}`; an id that names no
 existing resource is ignored, not rejected.
 
+A host that also has `resources.displayMatch` accepts, in the params, `match` (a
+non-empty, AND-combined array of `ResourceMatchCondition`s in the
+`resources.setFilter` grammar, with or without `ids`) and, on `resources.show`
+only, `exclusive: true` (display the selection and hide the rest of the type).
+A call with `match` resolves to `{ matched }`, the number of stored resources of
+the type that satisfy the selection.
+
 | `reason` | Meaning |
 | --- | --- |
-| `resources.badRequest` | Malformed params — a missing or non-string `type`, or `ids` that is not a non-empty array of strings. |
-| `resources.typeNotSupported` | The host cannot carry out this call for this type; `error.data.type` names it. A host that can only switch a type on or off as a whole accepts `show` and rejects `hide` with this. |
+| `resources.badRequest` | Malformed params — a missing or non-string `type`; `ids` that is not a non-empty array of strings; neither `ids` nor `match`; `match` that is not a non-empty array of valid conditions; `exclusive` on `hide`. |
+| `resources.typeNotSupported` | The host cannot carry out this call for this type; `error.data.type` names it. A host that can only switch a type on or off as a whole accepts `show` and rejects `hide` and an `exclusive` `show` with this. |
+| `resources.fetchFailed` | The host could not read the stored resources to evaluate `match`. |
 | `resources.notSupported` | The host does not implement `resources.display`. |
 
 ### Resource-group error reasons
@@ -463,6 +471,18 @@ import { boundsLonSpan, boundsContainsLon, normalizeBounds } from 'signalk-plott
 if (client.hasCapability('resources.display')) {
   await client.resources.show('waypoints', [newWaypointId])
   await client.resources.hide('notes', [noteId]) // may reject: resources.typeNotSupported
+}
+
+// Select by property (capability `resources.displayMatch`): display every
+// marina waypoint that sells diesel, and no other waypoint, in one call.
+if (client.hasCapability('resources.displayMatch')) {
+  const { matched } = await client.resources.show('waypoints', {
+    match: [
+      { path: 'type', op: 'eq', value: 'custom:marina' },
+      { path: 'feature.properties.diesel', op: 'eq', value: true }
+    ],
+    exclusive: true
+  })
 }
 
 // Resource groups (capability `resourceGroups`) — switch the chart to a stored
