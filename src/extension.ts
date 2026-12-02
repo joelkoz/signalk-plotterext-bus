@@ -27,6 +27,8 @@ import {
   DisplayResourceType,
   ReadyParams,
   ResourceDisplayParams,
+  ResourceDisplayResult,
+  ResourceSelection,
   ResourceGroupApplyResult,
   RouteData,
   RoutePoint,
@@ -455,14 +457,41 @@ export class ExtensionClient {
    * `resources.setFilter`) go through `client.call`. A plain-JS extension can
    * call `client.call('resources.show' | 'resources.hide', { type, ids })`
    * directly with no behavioural difference.
+   *
+   * With `resources.displayMatch`, pass a {@link ResourceSelection} instead of
+   * an id list to select by property: `show(type, { match, exclusive: true })`
+   * makes the display exactly the matching resources, and the call resolves to
+   * `{ matched }`. Check the capability first: an older host may ignore
+   * `match` and `exclusive`.
    */
-  readonly resources = {
-    show: async (type: DisplayResourceType, ids: string[]): Promise<void> => {
-      await this.call('resources.show', { type, ids } satisfies ResourceDisplayParams)
-    },
-    hide: async (type: DisplayResourceType, ids: string[]): Promise<void> => {
-      await this.call('resources.hide', { type, ids } satisfies ResourceDisplayParams)
+  readonly resources: {
+    show(type: DisplayResourceType, ids: string[]): Promise<void>
+    show(type: DisplayResourceType, selection: ResourceSelection): Promise<ResourceDisplayResult>
+    hide(type: DisplayResourceType, ids: string[]): Promise<void>
+    hide(
+      type: DisplayResourceType,
+      selection: Omit<ResourceSelection, 'exclusive'>
+    ): Promise<ResourceDisplayResult>
+  } = {
+    show: ((type: DisplayResourceType, sel: string[] | ResourceSelection) =>
+      this.displayCall('resources.show', type, sel)) as never,
+    hide: ((type: DisplayResourceType, sel: string[] | ResourceSelection) =>
+      this.displayCall('resources.hide', type, sel)) as never
+  }
+
+  private async displayCall(
+    method: 'resources.show' | 'resources.hide',
+    type: DisplayResourceType,
+    sel: string[] | ResourceSelection
+  ): Promise<ResourceDisplayResult | void> {
+    if (Array.isArray(sel)) {
+      await this.call(method, { type, ids: sel } satisfies ResourceDisplayParams)
+      return
     }
+    return (await this.call(method, {
+      type,
+      ...sel
+    } satisfies ResourceDisplayParams)) as ResourceDisplayResult
   }
 
   /**

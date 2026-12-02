@@ -230,7 +230,12 @@ specification (proposed to `SignalK/signalk-server` under
   `resources.hide(type, ids)` → `void` (over `resources.show` / `resources.hide`,
   `ResourceDisplayParams` `{ type, ids }`). `type` is a `DisplayResourceType`
   (`routes`/`waypoints`/`regions`/`notes`/`charts`, or any other string a host
-  accepts). Resource CRUD is deliberately **not** wrapped — it is the server's
+  accepts). With capability `resources.displayMatch`, both also take a
+  `ResourceSelection` (`{ ids?, match?, exclusive? }`; `exclusive` on `show`
+  only) in place of the id list and resolve to a `ResourceDisplayResult`
+  (`{ matched }`); `match` is a `ResourceMatchCondition[]`, the
+  `resources.setFilter` grammar (`TargetMatchCondition` is an alias of it). An
+  id list still resolves to `void`. Resource CRUD is deliberately **not** wrapped — it is the server's
   resources API. `resources.list` / `setFilter` / `clearFilter` stay on the
   generic `call()`. Failures reject with a `ResourceDisplayErrorReason`
   (`resources.badRequest`/`typeNotSupported`/`notSupported`). Contract: the spec
@@ -353,6 +358,15 @@ Must stay covered (vitest, Node, no DOM):
   rejects `hide` with `resources.typeNotSupported` (with `data.type`), an
   undisplayed type rejected with `resources.typeNotSupported`, empty `ids`
   rejected with `resources.badRequest`, generic `call()` path.
+- `resources.*` match conformance (`resources.displayMatch`): capability
+  advertised; `show` with `match` adds stored resources that were hidden and
+  resolves to `{ matched }`; `exclusive` makes the display exactly the matches
+  in one call (params `{ type, match, exclusive }` on the wire); `hide` with
+  `match` removes only the matches; `ids` + `match` select listed AND matching;
+  an id list through the same helper resolves to `undefined`; empty `match`
+  rejected with `resources.badRequest` and changes nothing; `exclusive` on a
+  layer-only type rejected with `resources.typeNotSupported`; generic `call()`
+  path.
 - `resourceGroup.*` helper conformance: `resourceGroups` capability advertised,
   `[ids]` replaces / `[]` clears / absent key leaves a type's display, a type the
   host does not act on is omitted from `applied`, `resourceGroup.applied` emitted
