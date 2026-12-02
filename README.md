@@ -269,18 +269,19 @@ with a JSON-RPC error whose `error.data.reason` is a
 `ResourceDisplayErrorReason` string. Both resolve to `{}`; an id that names no
 existing resource is ignored, not rejected.
 
-A host that also has `resources.displayMatch` accepts, in the params, `match` (a
-non-empty, AND-combined array of `ResourceMatchCondition`s in the
-`resources.setFilter` grammar, with or without `ids`) and, on `resources.show`
-only, `exclusive: true` (display the selection and hide the rest of the type).
-A call with `match` resolves to `{ matched }`, the number of stored resources of
-the type that satisfy the selection.
+A host that also has `resources.displayMatch` accepts, on `resources.show`,
+`match` (a non-empty, AND-combined array of `ResourceMatchCondition`s in the
+`resources.setFilter` grammar, with or without `ids`) and `exclusive: true`
+(display exactly the selection), and on either call `all: true` (everything on
+`show`, nothing on `hide`). `match` and `all` are standing choices: they apply
+to resources the host loads, or that are created or edited, after the call. For
+each resource the latest choice that applies wins; `all` and `exclusive` are
+resets. Both calls still resolve to `{}`.
 
 | `reason` | Meaning |
 | --- | --- |
-| `resources.badRequest` | Malformed params — a missing or non-string `type`; `ids` that is not a non-empty array of strings; neither `ids` nor `match`; `match` that is not a non-empty array of valid conditions; `exclusive` on `hide`. |
+| `resources.badRequest` | Malformed params — a missing or non-string `type`; `ids` that is not a non-empty array of strings; none of `ids`, `match` or `all`; `match` that is not a non-empty array of valid conditions; `all` that is not `true` or is combined with `ids`, `match` or `exclusive`; `match` or `exclusive` on `hide`. |
 | `resources.typeNotSupported` | The host cannot carry out this call for this type; `error.data.type` names it. A host that can only switch a type on or off as a whole accepts `show` and rejects `hide` and an `exclusive` `show` with this. |
-| `resources.fetchFailed` | The host could not read the stored resources to evaluate `match`. |
 | `resources.notSupported` | The host does not implement `resources.display`. |
 
 ### Resource-group error reasons
@@ -474,9 +475,11 @@ if (client.hasCapability('resources.display')) {
 }
 
 // Select by property (capability `resources.displayMatch`): display every
-// marina waypoint that sells diesel, and no other waypoint, in one call.
+// marina waypoint that sells diesel, and no other waypoint, in one call. The
+// choice stands: marinas the host loads later, as the user pans, follow it.
+// `{ all: true }` on show/hide resets the type to everything or nothing.
 if (client.hasCapability('resources.displayMatch')) {
-  const { matched } = await client.resources.show('waypoints', {
+  await client.resources.show('waypoints', {
     match: [
       { path: 'type', op: 'eq', value: 'custom:marina' },
       { path: 'feature.properties.diesel', op: 'eq', value: true }

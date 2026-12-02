@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.29.0
+
+`resources.displayMatch` revised to standing display choices. **Breaking for
+the 0.28.0 vocabulary** (no host implemented it); `BUS_ID` stays `plotterExt/1`.
+
+- `match` (on `resources.show`) and the new `all: true` (on either call) are
+  **standing** choices: they apply to resources the host loads later (a host
+  may load a large type by area), or that are created or edited after the call,
+  so a host never needs to read the whole store. For each resource the latest
+  choice that applies wins; `all` and `exclusive` are resets.
+- **Removed:** the `{ matched }` result (`ResourceDisplayResult`) — both calls
+  resolve to `{}` / `void` again — and the `resources.fetchFailed` reason.
+  `match` on `resources.hide` is now a `resources.badRequest`.
+- **New:** `all` on `ResourceDisplayParams` and `ResourceSelection`;
+  `ResourceHideSelection` (`{ ids?, all? }`) for `client.resources.hide`.
+- Spec: Plotter Extensions API, "Selecting by property".
+
 ## 0.28.0
 
 Showing and hiding stored resources by property. Additive; `BUS_ID` stays `plotterExt/1`.

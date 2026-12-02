@@ -844,43 +844,45 @@ export type DisplayResourceType =
 
 /**
  * Params of `resources.show` and `resources.hide`. With `resources.display`
- * alone, `ids` is required. A host with `resources.displayMatch` also takes
- * `match` (with or without `ids`; both given means listed AND matching) and,
- * on `resources.show` only, `exclusive`.
+ * alone, `ids` is required. A host with `resources.displayMatch` also takes a
+ * standing `match` (with or without `ids`; both given means listed AND
+ * matching) and `exclusive` on `resources.show`, and `all` on either call.
+ * `match` and `all` are standing choices: they apply to resources the host
+ * loads, or that are created or edited, after the call. For each resource the
+ * latest choice that applies to it wins; `all` and `exclusive` are resets.
  */
 export interface ResourceDisplayParams {
   type: DisplayResourceType
   /** Resource ids (the keys of `/resources/<type>`); non-empty when given. Unknown ids are ignored. */
   ids?: string[]
   /**
-   * Select by property (capability `resources.displayMatch`): non-empty,
-   * AND-combined, evaluated against every stored resource of the type.
+   * `resources.show` only (capability `resources.displayMatch`): display the
+   * resources of the type that match, now and as the host loads more.
+   * Non-empty, AND-combined.
    */
   match?: ResourceMatchCondition[]
   /**
-   * `resources.show` only (capability `resources.displayMatch`): display the
-   * selection and hide every other resource of the type, as one change.
+   * Capability `resources.displayMatch`: the whole type — everything on
+   * `show`, nothing on `hide`. A reset; takes no `ids`, `match` or `exclusive`.
+   */
+  all?: true
+  /**
+   * `resources.show` only (capability `resources.displayMatch`): display
+   * exactly the selection and no other resource of the type. A reset.
    */
   exclusive?: boolean
 }
 
-/** The selection a typed `client.resources.show` / `hide` helper takes in place of an id list. */
+/** The selection the typed `client.resources.show` helper takes in place of an id list. */
 export type ResourceSelection = Omit<ResourceDisplayParams, 'type'>
 
-/**
- * Result of `resources.show` / `resources.hide`: `{}` for an ids-only call;
- * with `match`, `matched` is the number of stored resources of the type that
- * satisfy the selection, whether or not the call changed their display.
- */
-export interface ResourceDisplayResult {
-  matched?: number
-}
+/** The selection the typed `client.resources.hide` helper takes in place of an id list. */
+export type ResourceHideSelection = Pick<ResourceDisplayParams, 'ids' | 'all'>
 
 /** Stable `error.data.reason` strings for `resources.show` / `resources.hide` failures. */
 export type ResourceDisplayErrorReason =
   | 'resources.badRequest'
   | 'resources.typeNotSupported'
-  | 'resources.fetchFailed'
   | 'resources.notSupported'
 
 /**
