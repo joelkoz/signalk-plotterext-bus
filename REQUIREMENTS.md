@@ -230,12 +230,11 @@ specification (proposed to `SignalK/signalk-server` under
   `resources.hide(type, ids)` → `void` (over `resources.show` / `resources.hide`,
   `ResourceDisplayParams` `{ type, ids }`). `type` is a `DisplayResourceType`
   (`routes`/`waypoints`/`regions`/`notes`/`charts`, or any other string a host
-  accepts). With capability `resources.displayMatch`, both also take a
-  `ResourceSelection` (`{ ids?, match?, exclusive? }`; `exclusive` on `show`
-  only) in place of the id list and resolve to a `ResourceDisplayResult`
-  (`{ matched }`); `match` is a `ResourceMatchCondition[]`, the
-  `resources.setFilter` grammar (`TargetMatchCondition` is an alias of it). An
-  id list still resolves to `void`. Resource CRUD is deliberately **not** wrapped — it is the server's
+  accepts). With capability `resources.displayMatch`, `show` also takes a
+  `ResourceSelection` (`{ ids?, match?, all?, exclusive? }`) and `hide` a
+  `ResourceHideSelection` (`{ ids?, all? }`) in place of the id list; both
+  still resolve to `void`. `match` is a `ResourceMatchCondition[]`, the
+  `resources.setFilter` grammar (`TargetMatchCondition` is an alias of it). Resource CRUD is deliberately **not** wrapped — it is the server's
   resources API. `resources.list` / `setFilter` / `clearFilter` stay on the
   generic `call()`. Failures reject with a `ResourceDisplayErrorReason`
   (`resources.badRequest`/`typeNotSupported`/`notSupported`). Contract: the spec
@@ -359,14 +358,15 @@ Must stay covered (vitest, Node, no DOM):
   undisplayed type rejected with `resources.typeNotSupported`, empty `ids`
   rejected with `resources.badRequest`, generic `call()` path.
 - `resources.*` match conformance (`resources.displayMatch`): capability
-  advertised; `show` with `match` adds stored resources that were hidden and
-  resolves to `{ matched }`; `exclusive` makes the display exactly the matches
-  in one call (params `{ type, match, exclusive }` on the wire); `hide` with
-  `match` removes only the matches; `ids` + `match` select listed AND matching;
-  an id list through the same helper resolves to `undefined`; empty `match`
-  rejected with `resources.badRequest` and changes nothing; `exclusive` on a
-  layer-only type rejected with `resources.typeNotSupported`; generic `call()`
-  path.
+  advertised; `exclusive` makes the display exactly the matches in one call
+  (params `{ type, match, exclusive }` on the wire) and resolves to `undefined`;
+  the choice stands for a resource loaded after the call; the latest choice
+  wins (a `match` shows an earlier untick, a later untick hides it again);
+  `ids` + `match` select listed AND matching; `all` on `show` / `hide` resets
+  the type; empty `match`, no selector, `all` with `match`, and `match` or
+  `exclusive` on `hide` rejected with `resources.badRequest` and change nothing;
+  a layer-only type takes `all` and rejects `exclusive` with
+  `resources.typeNotSupported`; generic `call()` path.
 - `resourceGroup.*` helper conformance: `resourceGroups` capability advertised,
   `[ids]` replaces / `[]` clears / absent key leaves a type's display, a type the
   host does not act on is omitted from `applied`, `resourceGroup.applied` emitted

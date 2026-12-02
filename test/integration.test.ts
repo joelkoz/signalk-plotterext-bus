@@ -1575,12 +1575,15 @@ describe('resources.show / resources.hide helpers', () => {
   })
 })
 
-describe('resources.show / resources.hide with match (resources.displayMatch)', () => {
-  // A host mirroring `resources.displayMatch`: `match` is evaluated against
-  // every STORED waypoint (not only displayed ones), `exclusive` replaces the
-  // type's display, and notes are a layer-only type. Only `eq` is evaluated —
-  // the condition grammar itself is the host's, not the bus's.
-  const STORE: Record<string, { type: string; feature: { properties: { diesel?: boolean } } }> = {
+describe('resources.show / resources.hide with match and all (resources.displayMatch)', () => {
+  // A host mirroring `resources.displayMatch` with standing choices: each call
+  // records a choice with a sequence number, and a waypoint's visibility is the
+  // latest choice that applies to it. Choices are evaluated against whatever
+  // the host has LOADED, so a waypoint loaded after the call follows them with
+  // nothing replayed. `all` and `exclusive` are resets. Notes are a layer-only
+  // type. Only `eq` is evaluated — the condition grammar is the host's.
+  type Waypoint = { type: string; feature: { properties: { diesel?: boolean } } }
+  const STORE: Record<string, Waypoint> = {
     m1: { type: 'custom:marina', feature: { properties: { diesel: true } } },
     m2: { type: 'custom:marina', feature: { properties: { diesel: false } } },
     m3: { type: 'custom:marina', feature: { properties: { diesel: true } } },
@@ -1590,44 +1593,69 @@ describe('resources.show / resources.hide with match (resources.displayMatch)', 
     { path: 'type', op: 'eq', value: 'custom:marina' },
     { path: 'feature.properties.diesel', op: 'eq', value: true }
   ]
+  const MARINAS: ResourceMatchCondition[] = [{ path: 'type', op: 'eq', value: 'custom:marina' }]
+
+  type Choice = { seq: number; visible: boolean; ids?: string[]; match?: ResourceMatchCondition[] }
 
   interface MatchRig extends Rig {
-    shown: Set<string>
+    /** Bring a stored waypoint into the host's loaded set, as a pan would. */
+    load: (id: string) => void
+    /** Ids of the loaded waypoints that are displayed now. */
+    displayed: () => string[]
+    notesLayerOn: { value: boolean }
     calls: unknown[]
   }
 
-  async function matchRig(): Promise<MatchRig> {
-    const shown = new Set(['a1'])
+  async function matchRig(loaded: string[] = ['m1', 'm2', 'a1']): Promise<MatchRig> {
+    const inMemory = new Set(loaded)
+    let choices: Choice[] = []
+    let seq = 0
+    const notesLayerOn = { value: false }
     const calls: unknown[] = []
     const get = (obj: unknown, path: string) =>
       path.split('.').reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], obj)
+    const applies = (c: Choice, id: string) =>
+      (c.ids === undefined || c.ids.includes(id)) &&
+      (c.match ?? []).every((cond) => get(STORE[id], cond.path) === cond.value)
+    const displayed = () =>
+      [...inMemory]
+        .filter((id) => {
+          const latest = choices.filter((c) => applies(c, id)).sort((x, y) => y.seq - x.seq)[0]
+          return latest?.visible ?? true
+        })
+        .sort()
     const handle = (params: unknown, visible: boolean) => {
       calls.push(params)
-      const { type, ids, match, exclusive } = (params ?? {}) as ResourceDisplayParams
+      const { type, ids, match, all, exclusive } = (params ?? {}) as ResourceDisplayParams
       const bad = (msg: string) => new RpcError(msg, { reason: 'resources.badRequest' })
-      if (ids === undefined && match === undefined) throw bad('ids or match required')
+      if (ids === undefined && match === undefined && all === undefined) throw bad('no selector')
       if (match !== undefined && (!Array.isArray(match) || match.length === 0)) {
         throw bad('match must be a non-empty array')
       }
-      if (exclusive !== undefined && !visible) throw bad('exclusive is show-only')
+      if (all !== undefined && (all !== true || ids || match || exclusive !== undefined)) {
+        throw bad('all stands alone')
+      }
+      if (!visible && (match !== undefined || exclusive !== undefined)) {
+        throw bad('match and exclusive are show-only')
+      }
       if (type === 'notes') {
-        if (visible && !exclusive) return match ? { matched: 0 } : {}
-        throw new RpcError('notes are a whole layer', {
-          reason: 'resources.typeNotSupported',
-          data: { type }
-        })
+        if (exclusive || (!visible && !all)) {
+          throw new RpcError('notes are a whole layer', {
+            reason: 'resources.typeNotSupported',
+            data: { type }
+          })
+        }
+        notesLayerOn.value = visible
+        return {}
       }
-      const selected = Object.keys(STORE).filter(
-        (id) =>
-          (ids === undefined || ids.includes(id)) &&
-          (match ?? []).every((c) => get(STORE[id], c.path) === c.value)
-      )
-      if (exclusive) shown.clear()
-      for (const id of selected) {
-        if (visible) shown.add(id)
-        else shown.delete(id)
+      if (all) {
+        choices = [{ seq: ++seq, visible }]
+        return {}
       }
-      return match ? { matched: selected.length } : {}
+      // `exclusive` is one reset: every waypoint hidden, then the selection shown.
+      if (exclusive) choices = [{ seq: ++seq, visible: false }]
+      choices.push({ seq: ++seq, visible, ids, match })
+      return {}
     }
     const r = (await rig({
       hostInfo: {
@@ -1639,7 +1667,9 @@ describe('resources.show / resources.hide with match (resources.displayMatch)', 
         'resources.hide': (params) => handle(params, false)
       }
     })) as MatchRig
-    r.shown = shown
+    r.load = (id) => inMemory.add(id)
+    r.displayed = displayed
+    r.notesLayerOn = notesLayerOn
     r.calls = calls
     return r
   }
@@ -1649,75 +1679,85 @@ describe('resources.show / resources.hide with match (resources.displayMatch)', 
     expect(client.hasCapability('resources.displayMatch')).toBe(true)
   })
 
-  it('show with match adds every matching stored resource and reports matched', async () => {
-    const { client, shown, calls } = await matchRig()
-    const res = await client.resources.show('waypoints', { match: DIESEL_MARINAS })
-    expect(res).toEqual({ matched: 2 })
-    expect([...shown].sort()).toEqual(['a1', 'm1', 'm3'])
-    expect(calls[0]).toEqual({ type: 'waypoints', match: DIESEL_MARINAS })
+  it('exclusive show makes the display exactly the matches, in one call, resolving to undefined', async () => {
+    const { client, displayed, calls } = await matchRig()
+    await expect(
+      client.resources.show('waypoints', { match: DIESEL_MARINAS, exclusive: true })
+    ).resolves.toBeUndefined()
+    expect(displayed()).toEqual(['m1'])
+    expect(calls).toEqual([{ type: 'waypoints', match: DIESEL_MARINAS, exclusive: true }])
   })
 
-  it('exclusive show makes the display exactly the matches, in one call', async () => {
-    const { client, shown, calls } = await matchRig()
-    const res = await client.resources.show('waypoints', { match: DIESEL_MARINAS, exclusive: true })
-    expect(res).toEqual({ matched: 2 })
-    expect([...shown].sort()).toEqual(['m1', 'm3'])
-    expect(calls).toHaveLength(1)
-    expect(calls[0]).toEqual({ type: 'waypoints', match: DIESEL_MARINAS, exclusive: true })
+  it('is a standing choice: a waypoint loaded after the call follows it', async () => {
+    const { client, displayed, load } = await matchRig()
+    await client.resources.show('waypoints', { match: DIESEL_MARINAS, exclusive: true })
+    load('m3')
+    expect(displayed()).toEqual(['m1', 'm3'])
   })
 
-  it('hide with match removes only the matches', async () => {
-    const { client, shown } = await matchRig()
-    await client.resources.show('waypoints', ['m1', 'm2'])
-    const res = await client.resources.hide('waypoints', {
-      match: [{ path: 'type', op: 'eq', value: 'custom:marina' }]
-    })
-    expect(res).toEqual({ matched: 3 })
-    expect([...shown]).toEqual(['a1'])
+  it('the latest choice wins: a match shows an earlier untick, and a later untick hides it again', async () => {
+    const { client, displayed } = await matchRig()
+    await client.resources.hide('waypoints', { all: true })
+    await client.resources.hide('waypoints', ['m2'])
+    await client.resources.show('waypoints', { match: MARINAS })
+    expect(displayed()).toEqual(['m1', 'm2'])
+    await client.resources.hide('waypoints', ['m2'])
+    expect(displayed()).toEqual(['m1'])
   })
 
   it('ids and match combine: listed AND matching', async () => {
-    const { client, shown } = await matchRig()
-    const res = await client.resources.show('waypoints', {
-      ids: ['m1', 'm2'],
-      match: DIESEL_MARINAS
-    })
-    expect(res).toEqual({ matched: 1 })
-    expect([...shown].sort()).toEqual(['a1', 'm1'])
+    const { client, displayed } = await matchRig()
+    await client.resources.show('waypoints', { ids: ['m1', 'm2'], match: DIESEL_MARINAS, exclusive: true })
+    expect(displayed()).toEqual(['m1'])
   })
 
-  it('an ids-only call through the same helper still resolves to undefined', async () => {
-    const { client } = await matchRig()
-    await expect(client.resources.show('waypoints', ['m2'])).resolves.toBeUndefined()
+  it('all on show and hide resets the whole type', async () => {
+    const { client, displayed, load } = await matchRig()
+    await client.resources.show('waypoints', { match: DIESEL_MARINAS, exclusive: true })
+    await client.resources.hide('waypoints', { all: true })
+    expect(displayed()).toEqual([])
+    await client.resources.show('waypoints', { all: true })
+    load('m3')
+    expect(displayed()).toEqual(['a1', 'm1', 'm2', 'm3'])
   })
 
-  it('rejects an empty match with resources.badRequest, never as "all"', async () => {
-    const { client, shown } = await matchRig()
-    const err = await client.resources
-      .show('waypoints', { match: [], exclusive: true })
+  it.each([
+    ['an empty match', 'show', { match: [] }],
+    ['no selector', 'show', {}],
+    ['all with match', 'show', { all: true, match: MARINAS }],
+    ['match on hide', 'hide', { match: MARINAS }],
+    ['exclusive on hide', 'hide', { ids: ['m1'], exclusive: true }]
+  ])('rejects %s with resources.badRequest', async (_label, method, sel) => {
+    const { client, displayed } = await matchRig()
+    const err = await client
+      .call(`resources.${method}`, { type: 'waypoints', ...sel })
       .catch((e: RpcError) => e)
     expect((err as RpcError).reason).toBe('resources.badRequest')
-    expect([...shown]).toEqual(['a1'])
+    expect(displayed()).toEqual(['a1', 'm1', 'm2'])
   })
 
-  it('rejects exclusive on a layer-only type with resources.typeNotSupported', async () => {
-    const { client } = await matchRig()
+  it('lets a layer-only type take all but reject exclusive', async () => {
+    const { client, notesLayerOn } = await matchRig()
+    await client.resources.show('notes', { all: true })
+    expect(notesLayerOn.value).toBe(true)
+    await client.resources.hide('notes', { all: true })
+    expect(notesLayerOn.value).toBe(false)
     const err = await client.resources
-      .show('notes', { match: DIESEL_MARINAS, exclusive: true })
+      .show('notes', { match: MARINAS, exclusive: true })
       .catch((e: RpcError) => e)
     expect((err as RpcError).reason).toBe('resources.typeNotSupported')
     expect((err as RpcError).data).toMatchObject({ type: 'notes' })
   })
 
   it('carries match through the generic call() too (JS path)', async () => {
-    const { client, shown } = await matchRig()
+    const { client, displayed } = await matchRig()
     const res = await client.call('resources.show', {
       type: 'waypoints',
       match: DIESEL_MARINAS,
       exclusive: true
     })
-    expect(res).toEqual({ matched: 2 })
-    expect([...shown].sort()).toEqual(['m1', 'm3'])
+    expect(res).toEqual({})
+    expect(displayed()).toEqual(['m1'])
   })
 })
 

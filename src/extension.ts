@@ -27,7 +27,7 @@ import {
   DisplayResourceType,
   ReadyParams,
   ResourceDisplayParams,
-  ResourceDisplayResult,
+  ResourceHideSelection,
   ResourceSelection,
   ResourceGroupApplyResult,
   RouteData,
@@ -458,40 +458,28 @@ export class ExtensionClient {
    * call `client.call('resources.show' | 'resources.hide', { type, ids })`
    * directly with no behavioural difference.
    *
-   * With `resources.displayMatch`, pass a {@link ResourceSelection} instead of
-   * an id list to select by property: `show(type, { match, exclusive: true })`
-   * makes the display exactly the matching resources, and the call resolves to
-   * `{ matched }`. Check the capability first: an older host may ignore
-   * `match` and `exclusive`.
+   * With `resources.displayMatch`, pass a selection instead of an id list:
+   * `show(type, { match })` displays every matching resource, including ones
+   * the host loads later; `exclusive: true` makes the display exactly the
+   * selection; `{ all: true }` on `show` or `hide` resets the type to
+   * everything or nothing. Check the capability first: an older host may
+   * ignore these fields.
    */
   readonly resources: {
-    show(type: DisplayResourceType, ids: string[]): Promise<void>
-    show(type: DisplayResourceType, selection: ResourceSelection): Promise<ResourceDisplayResult>
-    hide(type: DisplayResourceType, ids: string[]): Promise<void>
-    hide(
-      type: DisplayResourceType,
-      selection: Omit<ResourceSelection, 'exclusive'>
-    ): Promise<ResourceDisplayResult>
+    show(type: DisplayResourceType, selection: string[] | ResourceSelection): Promise<void>
+    hide(type: DisplayResourceType, selection: string[] | ResourceHideSelection): Promise<void>
   } = {
-    show: ((type: DisplayResourceType, sel: string[] | ResourceSelection) =>
-      this.displayCall('resources.show', type, sel)) as never,
-    hide: ((type: DisplayResourceType, sel: string[] | ResourceSelection) =>
-      this.displayCall('resources.hide', type, sel)) as never
+    show: (type, sel) => this.displayCall('resources.show', type, sel),
+    hide: (type, sel) => this.displayCall('resources.hide', type, sel)
   }
 
   private async displayCall(
     method: 'resources.show' | 'resources.hide',
     type: DisplayResourceType,
     sel: string[] | ResourceSelection
-  ): Promise<ResourceDisplayResult | void> {
-    if (Array.isArray(sel)) {
-      await this.call(method, { type, ids: sel } satisfies ResourceDisplayParams)
-      return
-    }
-    return (await this.call(method, {
-      type,
-      ...sel
-    } satisfies ResourceDisplayParams)) as ResourceDisplayResult
+  ): Promise<void> {
+    const params: ResourceDisplayParams = Array.isArray(sel) ? { type, ids: sel } : { type, ...sel }
+    await this.call(method, params)
   }
 
   /**
