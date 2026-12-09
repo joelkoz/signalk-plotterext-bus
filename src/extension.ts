@@ -502,7 +502,7 @@ export class ExtensionClient {
 
   /**
    * The host's chart viewport (capability `map`). Read the current
-   * `{ center, zoom, bounds }`, drive it, and follow it by subscribing to the
+   * `{ center, zoom, bounds, rotation? }`, drive it, and follow it by subscribing to the
    * `map.view` event (`MapViewEvent`), which carries the same shape and fires
    * once per settled pan/zoom. Seed with `getView` so a follower has a view
    * before the first change. As with every wrapper, a plain-JS extension can

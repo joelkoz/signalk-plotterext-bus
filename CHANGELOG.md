@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+The map's rotation in the map view. Additive; `BUS_ID` stays `plotterExt/1`.
+
+- **New:** optional `rotation` on `MapView` (`map.getView` / `map.view`), in
+  radians clockwise with north up at `0`, the same value as an
+  `overlay.request`'s `rotation`. The host requests a new overlay frame only
+  after the map has turned more than a few degrees, so an overlay that keeps
+  something upright or in a screen corner needs the rotation between those
+  requests. A host that leaves it out is an older host, not a north-up one.
+- Spec: Plotter Extensions API, "Map view".
+
 ## 0.29.0
 
 `resources.displayMatch` revised to standing display choices. **Breaking for
