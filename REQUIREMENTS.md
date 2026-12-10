@@ -189,7 +189,7 @@ specification (proposed to `SignalK/signalk-server` under
   Authoritative method/event contract lives in the Plotter Extensions API spec
   ("Panel state").
 - `map.*` (capability `map`): typed wrappers over the host's chart viewport.
-  Surface: `map.getView()` → `MapView` (`{ center, zoom, bounds }`),
+  Surface: `map.getView()` → `MapView` (`{ center, zoom, bounds, rotation? }`),
   `map.center(position, zoom?)` and `map.fitBounds(bounds)`. Changes are followed
   via the `map.view` event (`MapViewEvent`), which carries the same shape as
   `getView`. It is emitted once the view has **settled** (the gesture and any

@@ -571,6 +571,13 @@ export interface MapView {
    * `LonLatBounds`.
    */
   bounds: [number, number, number, number]
+  /**
+   * The map's rotation in radians clockwise, `0` with north up: the same value
+   * and sign as `OverlayRequestEvent.rotation`, so an extension drawing an overlay can
+   * keep something upright, or in a screen corner, as the map turns. Absent on
+   * a host built before it was added; such a host may still rotate its map.
+   */
+  rotation?: number
 }
 
 /**
