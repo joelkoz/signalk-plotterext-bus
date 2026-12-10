@@ -106,7 +106,11 @@ specification (proposed to `SignalK/signalk-server` under
   create/add/delete of sources). Surface: `chart.list()` → `ChartLayer[]` in
   display order (index 0 topmost), `chart.setVisibility(ids, visible)`,
   `chart.setOpacity(ids, opacity)`, `chart.setOrder(order)` (all batch;
-  `setOrder` is host-clamped). Changes are followed via `chart.**` events
+  `setOrder` is host-clamped). `visible` means *selected for display*, not
+  *drawn now*: `minZoom`/`maxZoom` are the chart's own zoom range, and the
+  optional `displayMinZoom`/`displayMaxZoom` the range the host draws it at,
+  present only where it differs (both a snapshot; no event follows a change).
+  Changes are followed via `chart.**` events
   (`chart.visibility`/`chart.opacity`/`chart.order`), emitted for every change
   regardless of origin (including the host's own chart controls). Failures reject
   with a stable `error.data.reason` from `ChartErrorReason`
@@ -312,7 +316,8 @@ Must stay covered (vitest, Node, no DOM):
   `routes.unknownId`/`routes.badRequest`/`routes.badRef` reason propagation,
   `route.dirty` delivery via `route.**`.
 - `chart.*` helper conformance: `charts` capability advertised, `chart.list`
-  order + metadata, batch `chart.setVisibility` emitting one `chart.visibility`
+  order + metadata (including `displayMinZoom`/`displayMaxZoom` passing through),
+  batch `chart.setVisibility` emitting one `chart.visibility`
   per *changed* chart, batch `chart.setOpacity`→`chart.opacity`,
   `chart.setOrder`→`chart.order` (new full order), `charts.unknownId` reason
   propagation, generic `call()` path.
