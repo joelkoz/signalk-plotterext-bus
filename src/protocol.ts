@@ -354,7 +354,11 @@ export interface ChartLayer {
   id: string
   /** Human-readable chart name. */
   name: string
-  /** Whether the chart is currently displayed. */
+  /**
+   * Whether the chart is selected for display. A selected chart is still not
+   * drawn at a zoom outside its display range (`displayMinZoom ?? minZoom` to
+   * `displayMaxZoom ?? maxZoom`) or where the view misses its `bounds`.
+   */
   visible: boolean
   /** Display opacity, 0..1. */
   opacity: number
@@ -366,10 +370,22 @@ export interface ChartLayer {
    * See `LonLatBounds`.
    */
   bounds?: [number, number, number, number]
-  /** Minimum usable zoom level, when known. */
+  /** The chart's own minimum zoom (the lowest its source serves), when known. */
   minZoom?: number
-  /** Maximum usable zoom level, when known. */
+  /** The chart's own maximum zoom (the highest its source serves), when known. */
   maxZoom?: number
+  /**
+   * The lowest zoom the host draws the chart at, when it differs from
+   * `minZoom` — e.g. a user preference that holds a harbour-scale chart back
+   * until zoomed in. Absent: `minZoom` applies.
+   */
+  displayMinZoom?: number
+  /**
+   * The highest zoom the host draws the chart at, when it differs from
+   * `maxZoom` — e.g. the host stretches the deepest tiles past the source's
+   * maximum. Absent: `maxZoom` applies.
+   */
+  displayMaxZoom?: number
   /**
    * Present only on a time-addressable chart (hosts with `charts.time`): the
    * instant currently shown and the source's timeline, as far as the host knows

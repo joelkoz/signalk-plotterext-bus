@@ -12,6 +12,20 @@ The map's rotation in the map view. Additive; `BUS_ID` stays `plotterExt/1`.
   requests. A host that leaves it out is an older host, not a north-up one.
 - Spec: Plotter Extensions API, "Map view".
 
+## 0.30.0
+
+Chart display zoom range. Additive; `BUS_ID` stays `plotterExt/1`.
+
+- **New:** optional `displayMinZoom` / `displayMaxZoom` on `ChartLayer` — the
+  zoom range the host draws a chart at, reported only where it differs from the
+  chart's own `minZoom` / `maxZoom` (a user preference holding a chart back
+  until zoomed in, or over-zooming past the deepest tiles). A chart is drawn
+  between `displayMinZoom ?? minZoom` and `displayMaxZoom ?? maxZoom`.
+- **Clarified:** `visible` means *selected for display*, not *drawn at the
+  current zoom*; `minZoom` / `maxZoom` are the chart's own range. Both ranges
+  are a snapshot as of `chart.list` — no event follows a change.
+- Spec: Plotter Extensions API, "Chart layers".
+
 ## 0.29.0
 
 `resources.displayMatch` revised to standing display choices. **Breaking for
