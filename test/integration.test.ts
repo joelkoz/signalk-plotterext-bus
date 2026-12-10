@@ -716,6 +716,8 @@ describe('chart helpers', () => {
     bounds?: [number, number, number, number]
     minZoom?: number
     maxZoom?: number
+    displayMinZoom?: number
+    displayMaxZoom?: number
     time?: ChartTime
   }
 
@@ -734,7 +736,10 @@ describe('chart helpers', () => {
           type: 'raster',
           bounds: [-80.5, 25.5, -80.0, 26.0],
           minZoom: 4,
-          maxZoom: 18
+          maxZoom: 18,
+          // Held back by a host display preference and over-zoomed past its tiles.
+          displayMinZoom: 12,
+          displayMaxZoom: 22
         }
       ],
       ['s57-1', { id: 's57-1', name: 'ENC US5FL', visible: true, opacity: 0.8, type: 'S-57' }],
@@ -770,6 +775,8 @@ describe('chart helpers', () => {
         ...(c.bounds ? { bounds: c.bounds } : {}),
         ...(c.minZoom !== undefined ? { minZoom: c.minZoom } : {}),
         ...(c.maxZoom !== undefined ? { maxZoom: c.maxZoom } : {}),
+        ...(c.displayMinZoom !== undefined ? { displayMinZoom: c.displayMinZoom } : {}),
+        ...(c.displayMaxZoom !== undefined ? { displayMaxZoom: c.displayMaxZoom } : {}),
         ...(c.time ? { time: { ...c.time } } : {})
       }
     }
@@ -883,8 +890,14 @@ describe('chart helpers', () => {
     expect(noaa.type).toBe('raster')
     expect(noaa.bounds).toEqual([-80.5, 25.5, -80.0, 26.0])
     expect(noaa.minZoom).toBe(4)
+    expect(noaa.maxZoom).toBe(18)
+    expect(noaa.displayMinZoom).toBe(12)
+    expect(noaa.displayMaxZoom).toBe(22)
     const s57 = list.find((c) => c.id === 's57-1')!
     expect(s57.opacity).toBe(0.8)
+    // No display bound reported: the chart's own range applies.
+    expect(s57.displayMinZoom).toBeUndefined()
+    expect(s57.displayMaxZoom).toBeUndefined()
   })
 
   it('toggles visibility for a set of charts and emits one chart.visibility per change', async () => {

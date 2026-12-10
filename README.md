@@ -340,6 +340,15 @@ if (client.hasCapability('routes')) {
 // and stacking order.
 if (client.hasCapability('charts')) {
   const charts = await client.chart.list() // in display order, topmost first
+  // `visible` means selected, not necessarily drawn: a chart is drawn only
+  // between `displayMinZoom ?? minZoom` and `displayMaxZoom ?? maxZoom`.
+  const { zoom } = await client.map.getView()
+  const drawn = charts.filter(
+    (c) =>
+      c.visible &&
+      zoom >= (c.displayMinZoom ?? c.minZoom ?? 0) &&
+      zoom <= (c.displayMaxZoom ?? c.maxZoom ?? Infinity)
+  )
   // Turn one or more charts on/off in a single batch call.
   await client.chart.setVisibility([charts[0].id], true)
   // Follow changes from any origin (including the host's own chart controls).
