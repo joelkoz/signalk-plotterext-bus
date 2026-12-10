@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.31.0
 
 The map's rotation in the map view. Additive; `BUS_ID` stays `plotterExt/1`.
 
