@@ -2678,3 +2678,67 @@ describe('map pick helpers', () => {
     expect(host.publish('map.picked', { pickId: 'pick-1', cancelled: true, reason: 'user' })).toBe(false)
   })
 })
+
+describe('ui.reload', () => {
+  // A tiny host mirroring the `ui.reload` capability: it records each accepted
+  // reload (a real host answers first, then reloads its page) and refuses the
+  // call from a background runtime, which could otherwise reload forever.
+  async function reloadRig(kind: 'widget' | 'background' = 'widget') {
+    const reloads: { hard: boolean }[] = []
+    const r = await rig({
+      hostInfo: { ...HOST_INFO, capabilities: [...HOST_INFO.capabilities, 'ui.reload'] },
+      context:
+        kind === 'widget'
+          ? { kind: 'widget', id: 'refresh', instanceId: 'instance-1', targetInstance: null }
+          : { kind: 'background', id: 'runtime', instanceId: null },
+      methods: {
+        'ui.reload': (params) => {
+          if (kind === 'background') {
+            throw new RpcError('ui.reload is not allowed from a background runtime', {
+              reason: 'ui.notAllowed'
+            })
+          }
+          const p = (params ?? {}) as { hard?: unknown }
+          if (p.hard !== undefined && typeof p.hard !== 'boolean') {
+            throw new RpcError('hard must be boolean', { reason: 'ui.badRequest' })
+          }
+          reloads.push({ hard: p.hard === true })
+          return {}
+        }
+      }
+    })
+    return { ...r, reloads }
+  }
+
+  it('advertises the ui.reload capability', async () => {
+    const { client } = await reloadRig()
+    expect(client.hasCapability('ui.reload')).toBe(true)
+  })
+
+  it('reload() sends a normal reload by default', async () => {
+    const { client, reloads } = await reloadRig()
+    await client.reload()
+    expect(reloads).toEqual([{ hard: false }])
+  })
+
+  it('reload({ hard: true }) asks for a hard reload', async () => {
+    const { client, reloads } = await reloadRig()
+    await client.reload({ hard: true })
+    expect(reloads).toEqual([{ hard: true }])
+  })
+
+  it('rejects a non-boolean hard with ui.badRequest', async () => {
+    const { client, reloads } = await reloadRig()
+    const err = await client.call('ui.reload', { hard: 'yes' }).catch((e: RpcError) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect((err as RpcError).reason).toBe('ui.badRequest')
+    expect(reloads).toEqual([])
+  })
+
+  it('a host refuses the call from a background context with ui.notAllowed', async () => {
+    const { client } = await reloadRig('background')
+    const err = await client.reload().catch((e: RpcError) => e)
+    expect(err).toBeInstanceOf(RpcError)
+    expect((err as RpcError).reason).toBe('ui.notAllowed')
+  })
+})

@@ -208,6 +208,17 @@ A failing window method (`ui.openWindow`, `ui.updateWindow`, `ui.focusWindow`,
 `PanelErrorReason` string `panels.notSupported` when the host does not
 implement panel state.
 
+### Reload error reasons
+
+A failing `ui.reload` rejects with a JSON-RPC error whose `error.data.reason`
+is one of the stable `UiReloadErrorReason` strings.
+
+| `reason` | Meaning |
+| --- | --- |
+| `ui.badRequest` | Malformed params — a non-boolean `hard`. |
+| `ui.notAllowed` | Called from a `background` context. A runtime that reloaded the page whenever it loaded would reload it without end. |
+| `ui.notSupported` | The host does not implement `ui.reload`. |
+
 ### Overlay error reasons
 
 A failing `overlay.*` host method rejects with a JSON-RPC error whose
@@ -376,6 +387,13 @@ if (client.hasCapability('nightMode')) {
   // Force on / force off / follow the server:
   // await client.nightMode.set({ enabled: true })   // force on (auto -> false)
   // await client.nightMode.set({ auto: true })       // follow environment.mode
+}
+
+// Reload the host's page (capability `ui.reload`) — a refresh control for a
+// touch-only or kiosk display. Only on the user's own tap: the reload unloads
+// every extension context. `hard: true` bypasses the host's offline copy.
+if (client.hasCapability('ui.reload')) {
+  refreshButton.onclick = () => client.reload({ hard: true })
 }
 
 // Panel look (capability `display`) — draw the widget's card like the host's
