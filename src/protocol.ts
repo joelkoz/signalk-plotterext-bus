@@ -1119,6 +1119,28 @@ export type WindowErrorReason =
   | 'UNKNOWN_PANEL'
 
 /**
+ * Types for the `ui.reload` capability — reload the host's whole page, so a
+ * touch-only or kiosk display can be refreshed without a keyboard. See the
+ * Plotter Extensions API spec, "Reloading the host".
+ */
+
+/** Params of `ui.reload`. */
+export interface UiReloadParams {
+  /**
+   * Fetch the host application from the server rather than from a copy the
+   * host keeps for offline use (a service worker's cache, for example). A host
+   * that keeps no such copy treats it as a normal reload. Default `false`.
+   */
+  hard?: boolean
+}
+
+/**
+ * Stable `error.data.reason` strings for `ui.reload` failures. A host refuses
+ * the call from a `background` context with `ui.notAllowed`.
+ */
+export type UiReloadErrorReason = 'ui.badRequest' | 'ui.notAllowed' | 'ui.notSupported'
+
+/**
  * Types for the `overlays.image` capability — map layers whose pixels an
  * extension's background runtime draws and the host composites. The host asks
  * for frames (`overlay.request`); the runtime answers with `overlay.frame`,

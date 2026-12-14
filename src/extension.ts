@@ -41,6 +41,7 @@ import {
   StateOptions,
   StateScope,
   StateSetParams,
+  UiReloadParams,
   WindowListResult,
   WindowOpenParams,
   WindowState,
@@ -158,6 +159,18 @@ export class ExtensionClient {
       ...(params !== undefined ? { params } : {}),
       ...(scope ? { scope } : {})
     })
+  }
+
+  /**
+   * Reload the host's whole page (capability `ui.reload`) — a refresh control
+   * for touch-only and kiosk displays. Call it only when the user asks: the
+   * reload unloads every extension context and discards anything not saved
+   * with `state.set`. The host answers first, then reloads. `hard: true` asks
+   * the host to bypass any copy of itself it keeps for offline use. A host
+   * refuses the call from a `background` context (`ui.notAllowed`).
+   */
+  async reload(params: UiReloadParams = {}): Promise<void> {
+    await this.call('ui.reload', params)
   }
 
   /**

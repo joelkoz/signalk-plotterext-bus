@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.32.0
+
+Reload the host's page. Additive; `BUS_ID` stays `plotterExt/1`.
+
+- **New:** capability and method `ui.reload` (`{ hard? }` → `{}`), with the
+  typed wrapper `client.reload()`. The host answers, then reloads its whole
+  page, so a touch-only or kiosk display can be refreshed without a keyboard.
+  `hard: true` asks the host to fetch its application from the server rather
+  than from a copy it keeps for offline use. A host refuses the call from a
+  `background` context (`ui.notAllowed`), so a runtime cannot reload the page
+  without end. New types `UiReloadParams` and `UiReloadErrorReason`.
+- Spec: Plotter Extensions API, "Reloading the host".
+
 ## 0.31.0
 
 The map's rotation in the map view. Additive; `BUS_ID` stays `plotterExt/1`.
