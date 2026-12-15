@@ -614,7 +614,12 @@ export type TargetKind =
 /** Fields every target carries. */
 export interface TargetBase {
   kind: TargetKind
-  /** The point the user selected, `[lon, lat]`, longitude in `[-180, 180]`. */
+  /**
+   * The point the user selected, `[lon, lat]`, longitude in `[-180, 180]`.
+   * When the user chose a handled Edit or Delete away from the chart
+   * (capability `actions.handlers`), the resource's own position: a waypoint's
+   * or note's, or the first point of a route or of a region's outer boundary.
+   */
   position: [number, number]
   /** The target's name, when the host knows one. */
   name?: string
@@ -779,6 +784,13 @@ export type MapErrorReason = 'map.badRequest' | 'map.pickBusy' | 'map.notSupport
  */
 
 /**
+ * The host control an action takes over with its manifest `handles` field
+ * (capability `actions.handlers`). Hosts and extensions ignore values they do
+ * not know, so a later version may add controls without breaking either side.
+ */
+export type ActionHandles = 'edit' | 'delete'
+
+/**
  * One choice of one of the extension's actions: the payload of the
  * `action.invoked` event and of `HandshakeContext.invocation`.
  */
@@ -786,6 +798,13 @@ export interface ActionInvocation {
   /** The action's manifest id. */
   actionId: string
   target: MapTarget
+  /**
+   * Present when the user chose the host's own Edit or Delete control on a
+   * resource the action handles (capability `actions.handlers`), rather than
+   * the action itself. The host has done nothing to the resource: editing or
+   * deleting it, and any confirmation, is the extension's.
+   */
+  handles?: ActionHandles
 }
 
 /** Payload of an `action.invoked` host event — delivered only to the owning extension's contexts. */

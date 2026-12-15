@@ -2361,7 +2361,18 @@ describe('action helpers', () => {
     properties: { OBJNAM: 'Communications Tower Mt Talau', CATLMK: '17' }
   }
 
-  async function actionsRig(opts: { capable?: boolean; invocation?: ActionInvocation } = {}) {
+  // A stored waypoint whose Edit or Delete was chosen in a list: no tap, so
+  // `position` is the waypoint's own.
+  const DIVE_SITE: MapTarget = {
+    kind: 'waypoint',
+    position: [-80.3741, 25.1406],
+    featurePosition: [-80.3741, 25.1406],
+    name: 'Molasses Reef',
+    id: 'a1b2c3',
+    href: '/resources/waypoints/a1b2c3'
+  }
+
+  async function actionsRig(opts: { capable?: boolean; handlers?: boolean; invocation?: ActionInvocation } = {}) {
     const capable = opts.capable ?? true
     const calls: { method: string; params: unknown }[] = []
     const manifest = { actions: ['take-bearing', 'resolve-fix'], buttons: ['stop-recording'] }
@@ -2380,7 +2391,9 @@ describe('action helpers', () => {
     const r = await rig({
       hostInfo: {
         ...HOST_INFO,
-        capabilities: capable ? [...HOST_INFO.capabilities, 'actions', 'buttons', 'buttons.visibility'] : HOST_INFO.capabilities
+        capabilities: capable
+          ? [...HOST_INFO.capabilities, 'actions', 'buttons', 'buttons.visibility', ...(opts.handlers ? ['actions.handlers'] : [])]
+          : HOST_INFO.capabilities
       },
       context: { kind: 'panel', id: 'sights', instanceId: null, ...(opts.invocation ? { invocation: opts.invocation } : {}) },
       methods: {
@@ -2421,6 +2434,49 @@ describe('action helpers', () => {
   it('does not deliver action.invoked without a subscription', async () => {
     const { host } = await actionsRig()
     expect(host.publish('action.invoked', { actionId: 'take-bearing', target: LANDMARK })).toBe(false)
+  })
+
+  it('advertises actions.handlers only when the host has it', async () => {
+    expect((await actionsRig({ handlers: true })).client.hasCapability('actions.handlers')).toBe(true)
+    expect((await actionsRig()).client.hasCapability('actions.handlers')).toBe(false)
+  })
+
+  it('carries a handled Edit in the handshake of the window it loaded', async () => {
+    const invocation: ActionInvocation = { actionId: 'edit-site', target: DIVE_SITE, handles: 'edit' }
+    const { client } = await actionsRig({ handlers: true, invocation })
+    expect(client.context.invocation).toEqual(invocation)
+    expect(client.context.invocation?.handles).toBe('edit')
+  })
+
+  it('delivers a handled Delete as action.invoked with handles', async () => {
+    const { client, host } = await actionsRig({ handlers: true })
+    const events: ActionInvokedEvent[] = []
+    await client.subscribe(['action.invoked'], (_n, p) => events.push(p as ActionInvokedEvent))
+    const invoked: ActionInvokedEvent = { actionId: 'delete-site', target: DIVE_SITE, handles: 'delete' }
+    expect(host.publish('action.invoked', invoked)).toBe(true)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(events).toEqual([invoked])
+  })
+
+  it('leaves handles out of an ordinary action choice', async () => {
+    const { client, host } = await actionsRig({ handlers: true })
+    const events: ActionInvokedEvent[] = []
+    await client.subscribe(['action.invoked'], (_n, p) => events.push(p as ActionInvokedEvent))
+    host.publish('action.invoked', { actionId: 'take-bearing', target: LANDMARK })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(events).toHaveLength(1)
+    expect('handles' in events[0]).toBe(false)
+  })
+
+  it('passes a handles value it does not know through untouched', async () => {
+    // A later version may add controls; the bus relays, the extension ignores.
+    const { client, host } = await actionsRig({ handlers: true })
+    const events: unknown[] = []
+    await client.subscribe(['action.invoked'], (_n, p) => events.push(p))
+    const later = { actionId: 'move-site', target: DIVE_SITE, handles: 'move' }
+    host.publish('action.invoked', later)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(events).toEqual([later])
   })
 
   it('actions.setVisibility sends ids and visible', async () => {

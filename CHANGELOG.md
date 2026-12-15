@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.33.0
+
+Extensions can take over the host's Edit and Delete. Additive; `BUS_ID` stays
+`plotterExt/1`.
+
+- **New:** capability `actions.handlers`. An action whose manifest entry
+  declares `"handles": "edit"` or `"delete"` runs from the host's own Edit or
+  Delete control on the stored waypoints, notes, routes and regions it matches,
+  instead of the host's editor or delete. The invocation (`action.invoked`,
+  `context.invocation`) then carries `handles`; the host has changed nothing,
+  so confirming and writing are the extension's. New type `ActionHandles`
+  (`'edit' | 'delete'`) and optional `ActionInvocation.handles`.
+- **Clarified:** a target's `position`, when a handled control was chosen away
+  from the chart (in a list), is the resource's own position.
+- Spec: Plotter Extensions API, "Handling Edit and Delete".
+
 ## 0.32.0
 
 Reload the host's page. Additive; `BUS_ID` stays `plotterExt/1`.

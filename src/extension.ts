@@ -564,8 +564,11 @@ export class ExtensionClient {
    * The extension's manifest actions (capability `actions`). The host offers
    * them on chart targets and reports a choice with the `action.invoked` event
    * (`ActionInvokedEvent`), or in `context.invocation` for a panel or window
-   * the action loaded. `setVisibility` shows and hides actions that depend on
-   * the extension's state; it is not persisted, so set it again on load.
+   * the action loaded. With `actions.handlers` an action that declares
+   * `handles` runs from the host's own Edit or Delete control instead, and the
+   * invocation carries `handles`. `setVisibility` shows and hides actions that
+   * depend on the extension's state (a hidden handler gives the control back
+   * to the host); it is not persisted, so set it again on load.
    */
   readonly actions = {
     setVisibility: async (ids: string[], visible: boolean): Promise<void> => {
