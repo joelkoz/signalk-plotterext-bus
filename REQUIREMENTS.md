@@ -219,7 +219,10 @@ specification (proposed to `SignalK/signalk-server` under
   (`ActionInvocation`: `{ actionId, target, handles? }`). `handles`
   (`ActionHandles`: `'edit' | 'delete'`, capability `actions.handlers`) is
   present when the user chose the host's own Edit or Delete control on a
-  resource the action handles. Failures reject with an
+  resource the action handles. `ActionInvocation` is a union narrowed on
+  `handles`: `ChosenActionInvocation` (target `MapTarget`) or
+  `HandledActionInvocation` (target `HandledTarget`, whose `position` is
+  present only when the control was chosen on the chart). Failures reject with an
   `ActionErrorReason`. Actions themselves are manifest entries; the bus does
   not type manifests. Authoritative contract: the Plotter Extensions API spec
   ("Actions").

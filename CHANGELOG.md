@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.34.0
+
+A handled Edit or Delete chosen away from the chart has no `position`.
+`BUS_ID` stays `plotterExt/1`; the wire is unchanged for every other choice.
+
+- **Changed:** 0.33.0 gave such a target the resource's own position, or the
+  first point of a route or region. A note attached to a route or region has
+  no position at all, and a polygon's first point is not a location, so the
+  host no longer makes one up: the target carries `kind`, `id`, `href`,
+  `name`, and `featurePosition` when the resource is a point. `position` is
+  there only when the control was chosen on the chart.
+- **Type change:** `ActionInvocation` is now the union
+  `ChosenActionInvocation | HandledActionInvocation`, narrowed on `handles`.
+  A handled invocation's target is the new `HandledTarget`, whose `position`
+  is optional. TypeScript code that reads `invocation.target.position`
+  without narrowing on `handles` first no longer compiles. `MapTarget`, and
+  so `map.picked`, is unchanged.
+- Spec: Plotter Extensions API, "Handling Edit and Delete".
+
 ## 0.33.0
 
 Extensions can take over the host's Edit and Delete. Additive; `BUS_ID` stays

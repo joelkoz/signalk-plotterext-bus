@@ -616,9 +616,8 @@ export interface TargetBase {
   kind: TargetKind
   /**
    * The point the user selected, `[lon, lat]`, longitude in `[-180, 180]`.
-   * When the user chose a handled Edit or Delete away from the chart
-   * (capability `actions.handlers`), the resource's own position: a waypoint's
-   * or note's, or the first point of a route or of a region's outer boundary.
+   * A handled Edit or Delete chosen away from the chart has none: see
+   * {@link HandledTarget}.
    */
   position: [number, number]
   /** The target's name, when the host knows one. */
@@ -791,21 +790,49 @@ export type MapErrorReason = 'map.badRequest' | 'map.pickBusy' | 'map.notSupport
 export type ActionHandles = 'edit' | 'delete'
 
 /**
- * One choice of one of the extension's actions: the payload of the
- * `action.invoked` event and of `HandshakeContext.invocation`.
+ * The target of a handled Edit or Delete (capability `actions.handlers`): a
+ * stored waypoint, note, route or region. `position` is the point the user
+ * selected, so it is there only when the control was chosen on the chart; in
+ * a list or a dialog nothing was selected and the host sends none, nor makes
+ * one up. `featurePosition` is there when the resource is a point with a
+ * position of its own (a waypoint, a note that has one). For anything else,
+ * fetch the resource by its `href`.
  */
-export interface ActionInvocation {
+export type HandledTarget =
+  | (Omit<StoredTarget, 'kind' | 'position'> & {
+      kind: 'waypoint' | 'note' | 'region'
+      position?: [number, number]
+    })
+  | (Omit<RouteTarget, 'position'> & { position?: [number, number] })
+
+/** The user chose one of the extension's actions on a target. */
+export interface ChosenActionInvocation {
   /** The action's manifest id. */
   actionId: string
   target: MapTarget
-  /**
-   * Present when the user chose the host's own Edit or Delete control on a
-   * resource the action handles (capability `actions.handlers`), rather than
-   * the action itself. The host has done nothing to the resource: editing or
-   * deleting it, and any confirmation, is the extension's.
-   */
-  handles?: ActionHandles
+  handles?: undefined
 }
+
+/**
+ * The user chose the host's own Edit or Delete control on a resource the
+ * action handles (capability `actions.handlers`). The host has done nothing to
+ * the resource: editing or deleting it, and any confirmation, is the
+ * extension's.
+ */
+export interface HandledActionInvocation {
+  /** The action's manifest id. */
+  actionId: string
+  target: HandledTarget
+  handles: ActionHandles
+}
+
+/**
+ * One choice of one of the extension's actions: the payload of the
+ * `action.invoked` event and of `HandshakeContext.invocation`. Narrow on
+ * `handles` before reading `target.position`: only an ordinary choice is sure
+ * to have one.
+ */
+export type ActionInvocation = ChosenActionInvocation | HandledActionInvocation
 
 /** Payload of an `action.invoked` host event — delivered only to the owning extension's contexts. */
 export type ActionInvokedEvent = ActionInvocation

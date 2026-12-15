@@ -543,8 +543,8 @@ if (client.hasCapability('actions')) {
 // own Edit or Delete control on the stored waypoints, notes, routes and regions
 // it matches, instead of the host's editor or delete. The invocation carries
 // `handles`; the host has changed nothing, so confirming and writing through the
-// resources API are the extension's. From a list `target.position` is the
-// resource's own position.
+// resources API are the extension's. Away from the chart (a list, a dialog)
+// the target has no `position`: use `featurePosition` or fetch `target.href`.
 const inv = client.context.invocation
 if (inv?.handles === 'delete') confirmDelete(inv.target.href)
 else if (inv?.handles === 'edit') openEditor(inv.target.href)

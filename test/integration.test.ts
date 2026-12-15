@@ -4,6 +4,7 @@ import { connectExtension, ExtensionClient } from '../src/extension'
 import { messagePort } from '../src/port'
 import {
   ActionInvocation,
+  HandledTarget,
   ActionInvokedEvent,
   ChartLayer,
   ChartOpacityEvent,
@@ -2361,16 +2362,18 @@ describe('action helpers', () => {
     properties: { OBJNAM: 'Communications Tower Mt Talau', CATLMK: '17' }
   }
 
-  // A stored waypoint whose Edit or Delete was chosen in a list: no tap, so
-  // `position` is the waypoint's own.
-  const DIVE_SITE: MapTarget = {
+  // A stored waypoint whose Edit or Delete was chosen on the chart: the tap.
+  const DIVE_SITE: HandledTarget = {
     kind: 'waypoint',
-    position: [-80.3741, 25.1406],
+    position: [-80.3742, 25.1405],
     featurePosition: [-80.3741, 25.1406],
     name: 'Molasses Reef',
     id: 'a1b2c3',
     href: '/resources/waypoints/a1b2c3'
   }
+
+  // The same, chosen in a list: nothing was selected, so no `position`.
+  const { position: _tap, ...DIVE_SITE_LISTED } = DIVE_SITE
 
   async function actionsRig(opts: { capable?: boolean; handlers?: boolean; invocation?: ActionInvocation } = {}) {
     const capable = opts.capable ?? true
@@ -2446,6 +2449,26 @@ describe('action helpers', () => {
     const { client } = await actionsRig({ handlers: true, invocation })
     expect(client.context.invocation).toEqual(invocation)
     expect(client.context.invocation?.handles).toBe('edit')
+  })
+
+  it('delivers a handled Edit chosen in a list, with no position', async () => {
+    const { client, host } = await actionsRig({ handlers: true })
+    const events: ActionInvokedEvent[] = []
+    await client.subscribe(['action.invoked'], (_n, p) => events.push(p as ActionInvokedEvent))
+    const invoked: ActionInvokedEvent = { actionId: 'edit-site', target: DIVE_SITE_LISTED, handles: 'edit' }
+    host.publish('action.invoked', invoked)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(events).toEqual([invoked])
+    expect('position' in events[0].target).toBe(false)
+  })
+
+  it('types a missing position as allowed only on a handled invocation', () => {
+    const handled: ActionInvocation = { actionId: 'edit-site', target: DIVE_SITE_LISTED, handles: 'edit' }
+    // @ts-expect-error an ordinary choice always has the selected point
+    const chosen: ActionInvocation = { actionId: 'route-to', target: DIVE_SITE_LISTED }
+    const where = (inv: ActionInvocation) => (inv.handles ? inv.target.position : inv.target.position[0])
+    expect(where(handled)).toBeUndefined()
+    expect(chosen.target).toBe(DIVE_SITE_LISTED)
   })
 
   it('delivers a handled Delete as action.invoked with handles', async () => {
