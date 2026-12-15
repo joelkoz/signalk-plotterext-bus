@@ -538,6 +538,17 @@ if (client.hasCapability('actions')) {
   await client.actions.setVisibility(['resolve-fix'], sessionActive)
 }
 
+// Handled Edit and Delete (capability `actions.handlers`) — an action whose
+// manifest entry declares `"handles": "edit"` or `"delete"` runs from the host's
+// own Edit or Delete control on the stored waypoints, notes, routes and regions
+// it matches, instead of the host's editor or delete. The invocation carries
+// `handles`; the host has changed nothing, so confirming and writing through the
+// resources API are the extension's. From a list `target.position` is the
+// resource's own position.
+const inv = client.context.invocation
+if (inv?.handles === 'delete') confirmDelete(inv.target.href)
+else if (inv?.handles === 'edit') openEditor(inv.target.href)
+
 // Toolbar buttons that come and go (capability `buttons.visibility`)
 if (client.hasCapability('buttons.visibility')) {
   await client.buttons.setVisibility(['stop-recording'], recording)

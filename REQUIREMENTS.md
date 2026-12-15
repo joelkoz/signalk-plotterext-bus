@@ -216,7 +216,10 @@ specification (proposed to `SignalK/signalk-server` under
   `void` (over `actions.setVisibility`, `SetVisibilityParams`). A choice reaches
   the extension as the `action.invoked` event (`ActionInvokedEvent`) or, for a
   panel or window the action loaded, as `HandshakeContext.invocation`
-  (`ActionInvocation`: `{ actionId, target }`). Failures reject with an
+  (`ActionInvocation`: `{ actionId, target, handles? }`). `handles`
+  (`ActionHandles`: `'edit' | 'delete'`, capability `actions.handlers`) is
+  present when the user chose the host's own Edit or Delete control on a
+  resource the action handles. Failures reject with an
   `ActionErrorReason`. Actions themselves are manifest entries; the bus does
   not type manifests. Authoritative contract: the Plotter Extensions API spec
   ("Actions").
@@ -381,7 +384,10 @@ Must stay covered (vitest, Node, no DOM):
   advertised, `context.invocation` carried by the handshake (and absent when no
   action loaded the context), `action.invoked` delivered only to a subscribed
   context, `actions.setVisibility` / `buttons.setVisibility` params, and reason
-  propagation for `badRequest`, `unknownId` and `notSupported`.
+  propagation for `badRequest`, `unknownId` and `notSupported`; with
+  `actions.handlers`, a handled Edit carried in the handshake and a handled
+  Delete delivered as `action.invoked` with `handles`, no `handles` on an
+  ordinary choice, and an unknown `handles` value relayed untouched.
 - Button decoration helper conformance: `buttons.decorations` advertised,
   `buttons.decorate` sending only the decorations given (and `null` as is),
   and reason propagation for `badRequest`, `unknownId` and `notSupported`.
